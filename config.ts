@@ -27,9 +27,11 @@ export const config = {
   ],
 
   // --- Integrations -----------------------------------------------------------
-  // The PUBLIC (view-only) Google Sheet ID. Find it in the share URL:
+  // The (view-only) Google Sheet ID. Find it in the share URL:
   // https://docs.google.com/spreadsheets/d/<THIS_PART>/edit
-  publicSheetId: "PUBLIC_ID",
+  // The sheet is read server-side, so private columns (Cap Rate, Public?) the
+  // site chooses not to render never reach the browser.
+  publicSheetId: "1BmCzFNswEcatvnsyOdl_TkZhZWaSmlq5",
 
   // Where the "Request a Valuation" form POSTs (e.g. a Formspree / Basin endpoint).
   formEndpoint: "FORM_ENDPOINT",

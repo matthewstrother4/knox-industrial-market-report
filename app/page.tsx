@@ -1,16 +1,6 @@
 import { getMarketData } from "@/lib/sheets";
-import {
-  fmtSF,
-  fmtRate,
-  fmtPct,
-  fmtInt,
-  fmtMoney,
-  fmtText,
-  pctValue,
-  average,
-  sum,
-} from "@/lib/format";
-import { buildTable, column, type ColSpec } from "@/lib/table";
+import { fmtText, pctValue } from "@/lib/format";
+import { buildTable, type ColSpec } from "@/lib/table";
 import { Nav } from "@/components/Nav";
 import { Hero } from "@/components/Hero";
 import { Footer } from "@/components/Footer";
@@ -21,72 +11,46 @@ import { SortableTable } from "@/components/SortableTable";
 import { VacancyChart } from "@/components/VacancyChart";
 import { ValuationForm } from "@/components/ValuationForm";
 
-// Overview metric names — exactly as they appear in the master sheet's Metric column.
-const M = {
-  asOf: ["As-of date", "As of date"],
-  vacancySourced: "Vacancy Rate (sourced)",
-  availabilityTracked: "Availability Rate (tracked, excl. new constr)",
-  totalInventory: "Total Inventory (SF)",
-  totalVacancy: "Total Vacancy (SF)",
-  usAvgVacancy: "U.S. Avg Vacancy",
-  avgCapRate: "Avg Market Cap Rate (from comps)",
-  avgAskingInPlace: "Avg Asking Lease Rate (in-place)",
-  totalAvailable: "Total Available SF",
-  avgNewConstrRent: "Avg New Construction Asking Rent",
-  sub50Rent: "Sub-50k SF Avg Rent",
-  over50Rent: "Over-50k SF Avg Rent",
-  scUnderConstr: "SF Under Construction / Completed",
-  sfProposed: "SF Proposed",
-  sfBts: "SF Build-to-Suit",
-};
-
 export default async function Page() {
   const data = await getMarketData();
-  const ov = data.overview;
 
-  // ---- helper: read an overview metric, trying name variants ----------------
-  const get = (key: string | string[]): string | undefined => {
-    const keys = Array.isArray(key) ? key : [key];
-    for (const k of keys) {
-      const v = ov.get(k);
-      if (v !== undefined && v !== "") return v;
-    }
-    return undefined;
-  };
+  // Pull a pre-formatted value straight from the DASHBOARD "data contract" so
+  // the site mirrors the broker's numbers exactly. `D(section, metric)`.
+  const D = (section: string, metric: string) =>
+    fmtText(data.dash.get(section, metric));
 
-  // ---- Sale Comps stat strip (computed from the trailing-6mo table) ----------
-  const saleStats: Stat[] = [
-    { label: "Avg $/SF", value: fmtRate(average(column(data.saleComps, "$/SF"))) },
-    { label: "Avg Deal Size", value: fmtSF(average(column(data.saleComps, "SF"))), sub: "SF" },
-    { label: "Avg DOM", value: fmtInt(average(column(data.saleComps, "DOM"))), sub: "days" },
-    { label: "# Comps", value: fmtInt(data.saleComps.length) },
-    { label: "Avg Cap Rate", value: fmtPct(get(M.avgCapRate)) },
-  ];
-
-  // ---- Lease Comps stat strip ------------------------------------------------
-  const leaseStats: Stat[] = [
-    { label: "Avg Lease Rate", value: fmtRate(average(column(data.leaseComps, "Lease Rate"))), sub: "$/SF NNN" },
-    { label: "Avg Deal Size", value: fmtSF(average(column(data.leaseComps, "SF"))), sub: "SF" },
-    { label: "Avg Term", value: fmtInt(average(column(data.leaseComps, ["Term (mo)", "Term"]))), sub: "months" },
-    { label: "Avg DOM", value: fmtInt(average(column(data.leaseComps, "DOM"))), sub: "days" },
-    { label: "# Comps", value: fmtInt(data.leaseComps.length) },
-  ];
-
-  // ---- For Sale stat strip ---------------------------------------------------
-  const forSaleStats: Stat[] = [
-    { label: "Total Available SF", value: fmtSF(sum(column(data.forSale, "SF"))) },
-    { label: "Avg Asking $/SF", value: fmtRate(average(column(data.forSale, "$/SF"))) },
-    { label: "Avg DOM", value: fmtInt(average(column(data.forSale, "DOM"))), sub: "days" },
-  ];
-
-  // ---- Vacancy chart data ----------------------------------------------------
+  // ---- Overview cards (sourced/derived) -------------------------------------
   const vacancyData = [
-    { name: "Knoxville", value: pctValue(get(M.vacancySourced)) },
-    { name: "U.S. Avg", value: pctValue(get(M.usAvgVacancy)) },
+    { name: "Knoxville", value: pctValue(data.dash.get("OVERVIEW", "Vacancy Rate (sourced)")) },
+    { name: "U.S. Avg", value: pctValue(data.dash.get("OVERVIEW", "U.S. Avg Vacancy")) },
   ];
 
-  // ---- Table column specs ----------------------------------------------------
-  const saleCols: ColSpec[] = [
+  // ---- Stat strips (all derived on the DASHBOARD) ---------------------------
+  const saleStats: Stat[] = [
+    { label: "Avg $/SF", value: D("SALE COMPS", "Avg Sale Price / SF") },
+    { label: "Avg Deal Size", value: D("SALE COMPS", "Avg Deal Size (SF)"), sub: "SF" },
+    { label: "Avg DOM", value: D("SALE COMPS", "Avg Days on Market"), sub: "days" },
+    { label: "# Comps", value: D("SALE COMPS", "# of Closed Comps") },
+    { label: "Avg Cap Rate", value: D("OVERVIEW", "Avg Market Cap Rate (from comps)") },
+  ];
+
+  const leaseStats: Stat[] = [
+    { label: "Avg Lease Rate", value: D("LEASE COMPS", "Avg Lease Rate ($/SF NNN)"), sub: "$/SF NNN" },
+    { label: "Avg Deal Size", value: D("LEASE COMPS", "Avg Deal Size (SF)"), sub: "SF" },
+    { label: "Avg Term", value: D("LEASE COMPS", "Avg Lease Term (mo)"), sub: "months" },
+    { label: "Avg DOM", value: D("LEASE COMPS", "Avg Days on Market"), sub: "days" },
+    { label: "# Comps", value: D("LEASE COMPS", "# of Closed Comps") },
+  ];
+
+  const forSaleStats: Stat[] = [
+    { label: "Total Available SF", value: D("FOR SALE", "Total Available SF") },
+    { label: "Avg Asking $/SF", value: D("FOR SALE", "Avg Asking Price / SF") },
+    { label: "Avg DOM", value: D("FOR SALE", "Avg Days on Market"), sub: "days" },
+    { label: "# Listings", value: D("FOR SALE", "# of Listings") },
+  ];
+
+  // ---- Table column specs (match the master-sheet headers) ------------------
+  const sale = buildTable(data.saleComps, [
     { label: "Date", key: "Date", fmt: "text" },
     { label: "Address", key: "Address", fmt: "text" },
     { label: "City", key: "City", fmt: "text" },
@@ -95,23 +59,22 @@ export default async function Page() {
     { label: "Sale Price", key: "Sale Price", fmt: "money" },
     { label: "$/SF", key: "$/SF", fmt: "rate" },
     { label: "DOM", key: "DOM", fmt: "int" },
-  ];
-  const sale = buildTable(data.saleComps, saleCols);
+    // Cap Rate and Public? are intentionally NOT surfaced publicly.
+  ] satisfies ColSpec[]);
 
-  const leaseCols: ColSpec[] = [
+  const lease = buildTable(data.leaseComps, [
     { label: "Date", key: "Date", fmt: "text" },
     { label: "Address", key: "Address", fmt: "text" },
     { label: "City", key: "City", fmt: "text" },
     { label: "County", key: "County", fmt: "text" },
     { label: "SF", key: "SF", fmt: "sf" },
-    { label: "Lease Rate", key: "Lease Rate", fmt: "rate" },
+    { label: "Lease Rate", key: ["Lease Rate ($/SF NNN)", "Lease Rate"], fmt: "rate" },
     { label: "Term (mo)", key: ["Term (mo)", "Term"], fmt: "int" },
     { label: "Type", key: "Type", fmt: "text" },
     { label: "DOM", key: "DOM", fmt: "int" },
-  ];
-  const lease = buildTable(data.leaseComps, leaseCols);
+  ] satisfies ColSpec[]);
 
-  const forSaleCols: ColSpec[] = [
+  const forSale = buildTable(data.forSale, [
     { label: "Address", key: "Address", fmt: "text" },
     { label: "City", key: "City", fmt: "text" },
     { label: "County", key: "County", fmt: "text" },
@@ -121,64 +84,61 @@ export default async function Page() {
     { label: "New Constr?", key: ["New Constr?", "New Constr"], fmt: "text", kind: "newconstr", align: "left" },
     { label: "DOM", key: "DOM", fmt: "int" },
     { label: "Status", key: "Status", fmt: "text", kind: "pill", align: "left" },
-  ];
-  const forSale = buildTable(data.forSale, forSaleCols);
+  ] satisfies ColSpec[]);
 
-  const forLeaseCols: ColSpec[] = [
+  const forLease = buildTable(data.forLease, [
     { label: "Address", key: "Address", fmt: "text" },
     { label: "City", key: "City", fmt: "text" },
     { label: "County", key: "County", fmt: "text" },
     { label: "SF", key: "SF", fmt: "sf" },
-    { label: "Asking Rate", key: "Asking Rate", fmt: "rate" },
+    { label: "Asking Rate", key: ["Asking Rate ($/SF NNN)", "Asking Rate"], fmt: "rate" },
     { label: "Type", key: "Type", fmt: "text" },
     { label: "New Constr?", key: ["New Constr?", "New Constr"], fmt: "text", kind: "newconstr", align: "left" },
     { label: "DOM", key: "DOM", fmt: "int" },
     { label: "Status", key: "Status", fmt: "text", kind: "pill", align: "left" },
-  ];
-  const forLease = buildTable(data.forLease, forLeaseCols);
+  ] satisfies ColSpec[]);
 
-  const pipelineCols: ColSpec[] = [
+  const pipeline = buildTable(data.pipeline, [
     { label: "Project", key: "Project", fmt: "text" },
     { label: "Address", key: "Address", fmt: "text" },
     { label: "City", key: "City", fmt: "text" },
     { label: "SF", key: "SF", fmt: "sf" },
     { label: "Status", key: "Status", fmt: "text", kind: "pill", align: "left" },
     { label: "Est. Delivery", key: ["Est. Delivery", "Est Delivery"], fmt: "text" },
-    { label: "Asking Rent", key: "Asking Rent", fmt: "rate" },
-  ];
-  const pipeline = buildTable(data.pipeline, pipelineCols);
+    { label: "Asking Rent", key: ["Asking Rent ($/SF)", "Asking Rent"], fmt: "rate" },
+  ] satisfies ColSpec[]);
 
   return (
     <main>
       <Nav />
-      <Hero asOf={get(M.asOf)} />
+      <Hero asOf={data.asOf} />
 
       {/* 2 — Market Overview */}
       <Section
         id="overview"
         eyebrow="Section 01"
         title="Market Overview"
-        subtitle="Sourced vacancy reflects a third-party market census. Tracked availability reflects our active for-lease listings — it is not the headline market vacancy figure."
+        subtitle="Sourced vacancy reflects a third-party market census (CoStar). Tracked availability reflects our active for-lease listings ÷ inventory — a listings-based figure, not the headline market vacancy."
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <MetricCard
             label="Vacancy Rate (sourced)"
-            value={fmtPct(get(M.vacancySourced))}
-            footnote="Sourced vacancy = third-party market census."
+            value={D("OVERVIEW", "Vacancy Rate (sourced)")}
+            footnote="Sourced vacancy = Total Vacancy ÷ Total Inventory (CoStar / market census). The authoritative figure."
             accent
           />
           <MetricCard
             label="Availability Rate (tracked)"
-            value={fmtPct(get(M.availabilityTracked))}
-            footnote="Tracked availability = our active for-lease listings ÷ inventory (excl. new construction). Not the headline market vacancy."
+            value={D("OVERVIEW", "Availability Rate (tracked, excl. new constr)")}
+            footnote="Tracked availability = our active for-lease listings ÷ inventory (excl. new construction). Listings-based — not census vacancy."
           />
           <MetricCard
             label="Avg Market Cap Rate"
-            value={fmtPct(get(M.avgCapRate))}
-            footnote="Derived from closed investment-sale comps."
+            value={D("OVERVIEW", "Avg Market Cap Rate (from comps)")}
+            footnote="Derived only from closed sale comps where a cap rate was recorded."
           />
-          <MetricCard label="Total Inventory" value={fmtSF(get(M.totalInventory))} footnote="Total industrial SF tracked across the five-county market." />
-          <MetricCard label="Total Vacancy" value={fmtSF(get(M.totalVacancy))} footnote="Vacant SF per sourced market data." />
+          <MetricCard label="Total Inventory" value={D("OVERVIEW", "Total Inventory (SF)")} footnote="Total industrial SF, five-county market (CoStar)." />
+          <MetricCard label="Total Vacancy" value={D("OVERVIEW", "Total Vacancy (SF)")} footnote="Vacant SF per sourced market data (CoStar)." />
           <div className="rounded-lg border border-slate-200 bg-white p-5">
             <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
               Knoxville vs. U.S. Vacancy
@@ -194,8 +154,8 @@ export default async function Page() {
       <Section
         id="sale-comps"
         eyebrow="Section 02"
-        title="Sale Comps"
-        subtitle="Closed industrial sale comparables — trailing 6 months. Off-market and confidential deals excluded by design."
+        title="Sale Comps (Trailing 6 Mo)"
+        subtitle="Closed industrial sale comparables over the trailing six months. Off-market and confidential deals excluded by design."
       >
         <div className="mb-6">
           <StatStrip stats={saleStats} />
@@ -207,8 +167,8 @@ export default async function Page() {
       <Section
         id="lease-comps"
         eyebrow="Section 03"
-        title="Lease Comps"
-        subtitle="Signed industrial lease comparables — trailing 6 months. Tenant names withheld by design."
+        title="Lease Comps (Trailing 6 Mo)"
+        subtitle="Signed industrial lease comparables over the trailing six months. Tenant names withheld by design."
       >
         <div className="mb-6">
           <StatStrip stats={leaseStats} />
@@ -236,16 +196,21 @@ export default async function Page() {
         title="For Lease — Available"
         subtitle="Industrial space currently available for lease. New-construction rows are tagged."
       >
-        <div className="mb-6 grid grid-cols-2 gap-4 sm:max-w-md">
+        <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 sm:max-w-2xl">
           <MetricCard
             label="Avg Asking Lease Rate"
-            value={fmtRate(get(M.avgAskingInPlace))}
-            footnote="In-place asking rate, $/SF NNN (excludes new construction)."
+            value={D("FOR LEASE", "Avg Asking Lease Rate (in-place)")}
+            footnote="In-place asking, $/SF NNN. Excludes new construction."
             accent
           />
           <MetricCard
             label="Total Available SF"
-            value={fmtSF(sum(column(data.forLease, "SF")))}
+            value={D("FOR LEASE", "Total Available SF")}
+          />
+          <MetricCard
+            label="Available (excl. new constr)"
+            value={D("FOR LEASE", "Available SF (excl. new constr)")}
+            footnote="SF"
           />
         </div>
         <SortableTable columns={forLease.columns} rows={forLease.rows} emptyMessage="No active for-lease listings yet." />
@@ -259,16 +224,16 @@ export default async function Page() {
         subtitle="Speculative, proposed, and build-to-suit industrial development across the market."
       >
         <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <MetricCard label="Under Construction / Completed" value={fmtSF(get(M.scUnderConstr))} footnote="SF" />
-          <MetricCard label="Proposed" value={fmtSF(get(M.sfProposed))} footnote="SF" />
-          <MetricCard label="Build-to-Suit" value={fmtSF(get(M.sfBts))} footnote="SF" />
+          <MetricCard label="Under Construction / Completed" value={D("CONSTRUCTION PIPELINE", "SF Under Construction / Completed")} footnote="SF" />
+          <MetricCard label="Proposed" value={D("CONSTRUCTION PIPELINE", "SF Proposed")} footnote="SF" />
+          <MetricCard label="Build-to-Suit" value={D("CONSTRUCTION PIPELINE", "SF Build-to-Suit")} footnote="SF" />
         </div>
         <div className="mb-6">
           <StatStrip
             stats={[
-              { label: "Avg New-Constr Asking Rent", value: fmtRate(get(M.avgNewConstrRent)), sub: "$/SF NNN" },
-              { label: "Sub-50k SF Avg Rent", value: fmtRate(get(M.sub50Rent)), sub: "$/SF NNN" },
-              { label: "Over-50k SF Avg Rent", value: fmtRate(get(M.over50Rent)), sub: "$/SF NNN" },
+              { label: "Avg New-Constr Asking Rent", value: D("NEW CONSTRUCTION", "Avg New Construction Asking Rent"), sub: "$/SF NNN" },
+              { label: "Sub-50k SF Avg Rent", value: D("NEW CONSTRUCTION", "Sub-50k SF Avg Rent"), sub: "$/SF NNN" },
+              { label: "Over-50k SF Avg Rent", value: D("NEW CONSTRUCTION", "Over-50k SF Avg Rent"), sub: "$/SF NNN" },
             ]}
           />
         </div>
